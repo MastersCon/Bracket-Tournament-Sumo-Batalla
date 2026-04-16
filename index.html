@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tournament Engine - Batalla Bracket</title>
+    
+    <!-- Alpine.js & TailwindCSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Roboto:wght@400;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #05050a;
+            color: #ffffff;
+            overflow: hidden;
+        }
+        .font-impact {
+            font-family: 'Anton', sans-serif;
+            letter-spacing: 0.05em;
+        }
+
+        /* EFECTOS GLOW Y NEON */
+        .neon-red { box-shadow: 0 0 20px rgba(239, 68, 68, 0.4), inset 0 0 10px rgba(239, 68, 68, 0.2); border: 2px solid rgba(239, 68, 68, 0.6) !important; }
+        .neon-blue { box-shadow: 0 0 20px rgba(59, 130, 246, 0.4), inset 0 0 10px rgba(59, 130, 246, 0.2); border: 2px solid rgba(59, 130, 246, 0.6) !important; }
+
+        .text-neon-red { text-shadow: 0 0 10px rgba(239, 68, 68, 0.8), 0 0 20px rgba(239, 68, 68, 0.5); }
+        .text-neon-blue { text-shadow: 0 0 10px rgba(59, 130, 246, 0.8), 0 0 20px rgba(59, 130, 246, 0.5); }
+        .text-neon-gold { text-shadow: 0 0 15px rgba(250, 204, 21, 0.9), 0 0 30px rgba(250, 204, 21, 0.6); }
+
+        /* GLASSMORPHISM */
+        .glass-panel-red { background: linear-gradient(135deg, rgba(220, 38, 38, 0.15) 0%, rgba(153, 27, 27, 0.3) 100%); backdrop-filter: blur(12px); border: 2px solid rgba(239, 68, 68, 0.2); }
+        .glass-panel-blue { background: linear-gradient(135deg, rgba(37, 99, 235, 0.15) 0%, rgba(30, 58, 138, 0.3) 100%); backdrop-filter: blur(12px); border: 2px solid rgba(59, 130, 246, 0.2); }
+        .glass-center { background: rgba(10, 10, 15, 0.85); backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.05); }
+
+        /* FONDO DIVIDIDO BATALLA */
+        .batalla-bg { position: absolute; inset: 0; z-index: -1; display: flex; }
+        .batalla-bg > .left-bg { flex: 1; background: radial-gradient(circle at 0% 50%, rgba(220, 38, 38, 0.15) 0%, rgba(0,0,0,0) 60%); }
+        .batalla-bg > .right-bg { flex: 1; background: radial-gradient(circle at 100% 50%, rgba(37, 99, 235, 0.15) 0%, rgba(0,0,0,0) 60%); }
+
+        /* CONECTORES TRON */
+        .line-x { position: absolute; height: 3px; top: 50%; transform: translateY(-50%); z-index: 0; }
+        .line-y { position: absolute; width: 3px; z-index: 0; }
+
+        /* ESTADOS DE EQUIPO */
+        .eliminated { opacity: 0.35; filter: grayscale(100%); position: relative; transform: scale(0.98); }
+        .eliminated::after { content: ''; position: absolute; top: 50%; left: -5%; width: 110%; height: 5px; background: #ff0000; transform: translateY(-50%) rotate(-4deg); box-shadow: 0 0 15px red; z-index: 20; }
+        .winner-group-match { color: #fff; text-shadow: 0 0 10px rgba(255,255,255,0.8); }
+        .loser-group-match { opacity: 0.4; text-decoration: line-through; }
+
+        @keyframes pulseGold { 0% { transform: scale(1); box-shadow: 0 0 30px rgba(250, 204, 21, 0.4); } 50% { transform: scale(1.05); box-shadow: 0 0 60px rgba(250, 204, 21, 0.8); } 100% { transform: scale(1); box-shadow: 0 0 30px rgba(250, 204, 21, 0.4); } }
+        .champion-card { animation: pulseGold 3s infinite; }
+        .team-name-truncate { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
+
+        /* Scrollbars para los cuadros de grupos */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: rgba(0,0,0,0.3); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.4); }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col justify-between relative" x-data="broadcastViewer()" x-init="init()">
+
+    <div class="batalla-bg">
+        <div class="left-bg border-r border-red-500/10"></div>
+        <div class="right-bg border-l border-blue-500/10"></div>
+    </div>
+
+    <!-- HEADER SUPERIOR -->
+    <header class="w-full pt-6 pb-2 flex justify-center items-center z-20">
+        <div class="text-center px-12 py-5 glass-center rounded-[2rem] shadow-[0_10px_40px_rgba(0,0,0,0.8)] border border-white/10 mt-2">
+            <h2 class="text-xs text-gray-400 font-bold uppercase tracking-[0.5em] mb-2" x-text="phaseText"></h2>
+            <h1 class="text-5xl md:text-6xl font-impact text-white uppercase tracking-wider flex items-center justify-center gap-4 text-shadow-lg drop-shadow-2xl">
+                <span class="text-red-500 text-neon-red">SUMO</span> BATALLA <span class="text-blue-500 text-neon-blue">ARENA</span>
+            </h1>
+            <p class="text-yellow-400 font-bold mt-2 tracking-[0.3em] text-sm" x-text="tournament?.name || 'Cargando Torneo...'"></p>
+        </div>
+    </header>
+
+    <!-- CONTENEDOR ALPINE CENTRAL -->
+    <div class="flex-1 w-full flex flex-col items-center justify-center relative z-10 px-8 py-4 overflow-hidden">
+        
+        <!-- PANTALLA DE CARGA INICIAL -->
+        <div x-show="loading && !tournament" class="absolute inset-0 flex items-center justify-center bg-black/90 z-50 transition-opacity">
+            <div class="text-center">
+                <div class="w-24 h-24 border-4 border-yellow-500/20 border-t-yellow-500 rounded-full animate-spin mx-auto mb-8"></div>
+                <h2 class="font-impact text-5xl text-white tracking-widest animate-pulse">SINCRONIZANDO<br>ARENA...</h2>
+            </div>
+        </div>
+
+        <!-- =============================== VISTA DE GRUPOS =============================== -->
+        <div class="w-full h-full max-w-[1600px] flex gap-12" x-show="currentPhase === 'groups'" style="display: none;" x-transition.opacity.duration.700ms>
+            
+            <!-- GRUPO A (ROJO) -->
+            <div class="w-1/2 flex flex-col h-full glass-panel-red rounded-3xl overflow-hidden shadow-2xl relative">
+                <div class="absolute top-0 right-0 p-8 text-8xl font-impact text-red-500/10 pointer-events-none">A</div>
+                <div class="bg-red-600/30 border-b border-red-500/30 p-6 text-center shadow-[0_5px_20px_rgba(220,38,38,0.2)] z-10">
+                    <h2 class="font-impact text-4xl text-white uppercase tracking-widest text-shadow">GRUPO A</h2>
+                    <p class="text-red-300 text-sm font-bold tracking-[0.2em] mt-1">FASE DE ENCUENTROS</p>
+                </div>
+                
+                <div class="flex-1 overflow-y-auto p-6 flex flex-col gap-4 z-10 custom-scrollbar">
+                    <template x-for="(match, index) in getMatches('A')" :key="match.id">
+                        <div class="bg-black/40 border border-red-500/20 rounded-xl p-4 transition-all duration-300 hover:border-red-500/50 hover:bg-black/60 relative overflow-hidden"
+                             :class="{'border-red-500 shadow-[0_0_15px_rgba(220,38,38,0.3)]': match.winner_id}">
+                            
+                            <div class="absolute inset-0 bg-red-600/5" x-show="match.winner_id"></div>
+                            
+                            <!-- Badges FLotantes -->
+                            <div class="absolute top-0 left-0 bg-black/60 text-gray-400 text-[10px] px-2 py-1 rounded-br font-bold tracking-widest" x-text="`MATCH ${index+1}`"></div>
+                            <div class="absolute top-0 right-0 bg-red-600/80 text-white text-[10px] px-2 py-1 rounded-bl font-bold tracking-widest" x-show="match.winner_id">FINALIZADO</div>
+
+                            <div class="flex items-center justify-between mt-3">
+                                <div class="flex-1 text-right px-4">
+                                    <span class="block text-2xl font-impact uppercase transition-all duration-300 team-name-truncate"
+                                          :class="getMatchTeamClass(match, match.team1_id)"
+                                          x-text="getTeamName(match.team1_id)"></span>
+                                </div>
+                                <div class="w-10 h-10 shrink-0 rounded-full border-2 flex items-center justify-center font-impact text-lg"
+                                     :class="match.winner_id ? 'border-red-500 text-red-500' : 'border-gray-600 text-gray-500'">
+                                    VS
+                                </div>
+                                <div class="flex-1 text-left px-4">
+                                    <span class="block text-2xl font-impact uppercase transition-all duration-300 team-name-truncate"
+                                          :class="getMatchTeamClass(match, match.team2_id)"
+                                          x-text="getTeamName(match.team2_id)"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                    <div x-show="getMatches('A').length === 0" class="text-center py-10 opacity-50 font-bold uppercase tracking-widest">Sin encuentros definidos</div>
+                </div>
+            </div>
+
+            <!-- GRUPO B (AZUL) -->
+            <div class="w-1/2 flex flex-col h-full glass-panel-blue rounded-3xl overflow-hidden shadow-2xl relative">
+                <div class="absolute top-0 right-0 p-8 text-8xl font-impact text-blue-500/10 pointer-events-none">B</div>
+                <div class="bg-blue-600/30 border-b border-blue-500/30 p-6 text-center shadow-[0_5px_20px_rgba(37,99,235,0.2)] z-10">
+                    <h2 class="font-impact text-4xl text-white uppercase tracking-widest text-shadow">GRUPO B</h2>
+                    <p class="text-blue-300 text-sm font-bold tracking-[0.2em] mt-1">FASE DE ENCUENTROS</p>
+                </div>
+                
+                <div class="flex-1 overflow-y-auto p-6 flex flex-col gap-4 z-10">
+                    <template x-for="(match, index) in getMatches('B')" :key="match.id">
+                        <div class="bg-black/40 border border-blue-500/20 rounded-xl p-4 transition-all duration-300 hover:border-blue-500/50 hover:bg-black/60 relative overflow-hidden"
+                             :class="{'border-blue-500 shadow-[0_0_15px_rgba(37,99,235,0.3)]': match.winner_id}">
+                            
+                            <div class="absolute inset-0 bg-blue-600/5" x-show="match.winner_id"></div>
+                            
+                            <!-- Badges FLotantes -->
+                            <div class="absolute top-0 left-0 bg-black/60 text-gray-400 text-[10px] px-2 py-1 rounded-br font-bold tracking-widest" x-text="`MATCH ${index+1}`"></div>
+                            <div class="absolute top-0 right-0 bg-blue-600/80 text-white text-[10px] px-2 py-1 rounded-bl font-bold tracking-widest" x-show="match.winner_id">FINALIZADO</div>
+
+                            <div class="flex items-center justify-between mt-3">
+                                <div class="flex-1 text-right px-4">
+                                    <span class="block text-2xl font-impact uppercase transition-all duration-300 team-name-truncate"
+                                          :class="getMatchTeamClass(match, match.team1_id, 'blue')"
+                                          x-text="getTeamName(match.team1_id)"></span>
+                                </div>
+                                <div class="w-10 h-10 shrink-0 rounded-full border-2 flex items-center justify-center font-impact text-lg"
+                                     :class="match.winner_id ? 'border-blue-500 text-blue-500' : 'border-gray-600 text-gray-500'">
+                                    VS
+                                </div>
+                                <div class="flex-1 text-left px-4">
+                                    <span class="block text-2xl font-impact uppercase transition-all duration-300 team-name-truncate"
+                                          :class="getMatchTeamClass(match, match.team2_id, 'blue')"
+                                          x-text="getTeamName(match.team2_id)"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                    <div x-show="getMatches('B').length === 0" class="text-center py-10 opacity-50 font-bold uppercase tracking-widest">Sin encuentros definidos</div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- =============================== VISTA ELIMINATORIA (BATALLA FINAL) =============================== -->
+        <div class="w-full h-full max-w-[1800px] flex items-center justify-between gap-4 md:gap-8" x-show="['semifinals', 'third_place', 'final', 'completed'].includes(currentPhase)" style="display: none;" x-transition.opacity.duration.700ms>
+            
+            <!-- ====== LADO IZQUIERDO (ROJO - SEMIFINAL 1) ====== -->
+            <div class="relative w-1/3 flex flex-col justify-center gap-16 md:gap-24 h-full pr-12">
+                <div class="absolute top-10 left-0 bg-red-600/20 border border-red-500/50 text-red-400 font-impact px-6 py-2 text-2xl rounded-tr-2xl rounded-bl-2xl uppercase tracking-widest transform -skew-x-12 opacity-80">
+                    Llave A
+                </div>
+
+                <template x-for="(team, index) in getLeftTeams()" :key="index">
+                    <div class="w-full relative group" x-show="team.id">
+                        <div class="line-x" style="right: -3rem; width: 3rem; background: linear-gradient(to right, rgba(239, 68, 68, 0.8), transparent);"></div>
+                        <div class="line-y bg-red-500/80 shadow-[0_0_10px_red]" style="right: -3rem;" :style="index === 0 ? 'top: 50%; height: 50%;' : 'bottom: 50%; height: 50%;'"></div>
+
+                        <div class="w-full glass-panel-red rounded-2xl p-6 transition-all duration-700 relative z-10"
+                             :class="{ 'eliminated': isEliminated(team.id), 'neon-red scale-105 shadow-2xl': hasAdvanced(team.id) }">
+                            <div class="absolute inset-0 bg-red-600 opacity-0 group-hover:opacity-10 transition-opacity rounded-2xl"></div>
+                            
+                            <h3 class="text-3xl md:text-4xl font-impact text-white uppercase text-right team-name-truncate mb-2 drop-shadow-md" x-text="team.name"></h3>
+                            
+                            <div class="flex justify-between items-center mt-4">
+                                <span class="bg-black/50 border border-red-500/30 text-red-400 text-xs px-3 py-1 font-bold rounded uppercase tracking-[0.2em]" x-text="hasAdvanced(team.id) ? 'VICTORIA' : (isEliminated(team.id) ? 'CAÍDO' : 'EN COMBATE')"></span>
+                                <span class="text-gray-500 font-impact text-sm">#<span x-text="index + 1"></span></span>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+                <div class="absolute right-[-3rem] top-1/2 w-12 h-1 bg-red-500 shadow-[0_0_15px_red] translate-y-[-50%] z-0"></div>
+            </div>
+
+            <!-- ====== CENTRO (FINAL Y CAMPEÓN) ====== -->
+            <div class="relative w-1/3 flex flex-col items-center justify-center h-full z-20 gap-8">
+                <!-- CORONA -->
+                <div class="w-full flex-1 flex flex-col justify-end pb-8 relative text-center">
+                    <template x-if="getChampion()">
+                        <div class="relative inline-block w-full px-4">
+                            <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-yellow-500/30 blur-[60px] rounded-full z-[-1]"></div>
+                            <div class="bg-yellow-400 text-black font-impact text-2xl uppercase tracking-[0.3em] px-10 py-2 inline-block shadow-[0_0_20px_rgba(250,204,21,0.5)] rounded-t-xl relative z-10 border-b border-yellow-200">
+                                CAMPEÓN ABSOLUTO
+                            </div>
+                            <div class="w-full bg-gradient-to-b from-yellow-500 to-yellow-600 rounded-[2rem] p-8 md:p-10 champion-card border-2 border-yellow-200 relative z-20">
+                                <h2 class="text-5xl md:text-7xl font-impact text-black uppercase text-center team-name-truncate text-shadow-sm" x-text="getChampion().name"></h2>
+                            </div>
+                        </div>
+                    </template>
+                    <template x-if="!getChampion()">
+                        <div class="w-full text-center relative mt-auto opacity-40">
+                            <div class="w-40 h-40 mx-auto rounded-full border-[6px] border-dashed border-gray-600 flex items-center justify-center mb-4">
+                                <span class="font-impact text-7xl text-gray-600">?</span>
+                            </div>
+                            <h2 class="font-impact text-2xl text-gray-500 tracking-[0.5em] uppercase">ESPERANDO CORONA</h2>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- BATALLA FINAL -->
+                <div class="w-full glass-center rounded-[3rem] p-8 border-b-8 border-yellow-500 shadow-[0_0_50px_rgba(0,0,0,0.8)] relative overflow-hidden mt-auto mb-8">
+                    <div class="absolute top-0 left-0 w-1/2 h-full bg-red-500/5 z-0"></div>
+                    <div class="absolute top-0 right-0 w-1/2 h-full bg-blue-500/5 z-0"></div>
+                    <h3 class="text-center font-bold text-gray-400 text-sm tracking-[0.4em] uppercase mb-8 relative z-10 w-full text-shadow">Batalla Final</h3>
+
+                    <div class="flex items-center justify-between w-full relative z-10">
+                        <div class="flex-1 text-center pr-2">
+                            <span class="block text-3xl md:text-4xl font-impact text-red-100 uppercase team-name-truncate transition-all duration-500" 
+                                :class="getFinalistLine(1)?.id === getChampion()?.id ? 'text-yellow-400 text-neon-gold scale-110' : ''"
+                                x-text="getFinalistLine(1)?.name || '...' "></span>
+                        </div>
+                        <div class="w-20 h-20 shrink-0 rounded-full bg-black border-4 border-yellow-500 text-yellow-500 font-impact text-3xl flex items-center justify-center shadow-[0_0_30px_rgba(250,204,21,0.5)] z-20 mt-1 md:-mt-2 mx-2">
+                            VS
+                        </div>
+                        <div class="flex-1 text-center pl-2">
+                            <span class="block text-3xl md:text-4xl font-impact text-blue-100 uppercase team-name-truncate transition-all duration-500" 
+                                :class="getFinalistLine(2)?.id === getChampion()?.id ? 'text-yellow-400 text-neon-gold scale-110' : ''"
+                                x-text="getFinalistLine(2)?.name || '...' "></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ====== LADO DERECHO (AZUL - SEMIFINAL 2) ====== -->
+            <div class="relative w-1/3 flex flex-col justify-center gap-16 md:gap-24 h-full pl-12">
+                <div class="absolute top-10 right-0 bg-blue-600/20 border border-blue-500/50 text-blue-400 font-impact px-6 py-2 text-2xl rounded-tl-2xl rounded-br-2xl uppercase tracking-widest transform skew-x-12 opacity-80">
+                    Llave B
+                </div>
+
+                <template x-for="(team, index) in getRightTeams()" :key="index">
+                    <div class="w-full relative group" x-show="team.id">
+                        <div class="line-x" style="left: -3rem; width: 3rem; background: linear-gradient(to left, rgba(59, 130, 246, 0.8), transparent);"></div>
+                        <div class="line-y bg-blue-500/80 shadow-[0_0_10px_blue]" style="left: -3rem;" :style="index === 0 ? 'top: 50%; height: 50%;' : 'bottom: 50%; height: 50%;'"></div>
+
+                        <div class="w-full glass-panel-blue rounded-2xl p-6 transition-all duration-700 relative z-10"
+                             :class="{ 'eliminated': isEliminated(team.id), 'neon-blue scale-105 shadow-2xl': hasAdvanced(team.id) }">
+                            <div class="absolute inset-0 bg-blue-600 opacity-0 group-hover:opacity-10 transition-opacity rounded-2xl"></div>
+                            
+                            <h3 class="text-3xl md:text-4xl font-impact text-white uppercase text-left team-name-truncate mb-2 drop-shadow-md" x-text="team.name"></h3>
+                            
+                            <div class="flex justify-between items-center mt-4 flex-row-reverse">
+                                <span class="bg-black/50 border border-blue-500/30 text-blue-400 text-xs px-3 py-1 font-bold rounded uppercase tracking-[0.2em]" x-text="hasAdvanced(team.id) ? 'VICTORIA' : (isEliminated(team.id) ? 'CAÍDO' : 'EN COMBATE')"></span>
+                                <span class="text-gray-500 font-impact text-sm">#<span x-text="index + 3"></span></span>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+                <div class="absolute left-[-3rem] top-1/2 w-12 h-1 bg-blue-500 shadow-[0_0_15px_blue] translate-y-[-50%] z-0"></div>
+            </div>
+        </div>
+        
+        <!-- =============================== SIN DATOS (DRAFT o COMPLETAMENTE INICIADO SIN GRUPOS) =============================== -->
+        <div x-show="!loading && currentPhase === 'draft'" class="text-center bg-black/50 p-12 rounded-3xl border border-white/10 glass-center" style="display: none;">
+            <h3 class="text-4xl font-impact text-gray-500 uppercase">La Batalla aún no comienza</h3>
+            <p class="text-gray-400 mt-4 font-bold tracking-widest text-lg">Esperando que se inicien los enfrentamientos...</p>
+        </div>
+
+    </div>
+
+    <!-- ===== FOOTER INFORMATIVO ===== -->
+    <footer class="w-full py-4 px-10 flex justify-between items-center text-[10px] font-bold text-gray-500 uppercase tracking-[0.3em] z-20 border-t border-white/5 bg-black/50">
+        <div>Tournament Engine // Public Broadcast</div>
+        <div class="flex items-center gap-3">
+            <span class="w-2 h-2 rounded-full shadow-[0_0_10px_#22c55e]" :class="loading ? 'bg-yellow-500' : 'bg-green-500 animate-pulse'"></span> 
+            Conexión Establecida
+        </div>
+    </footer>
+
+    <!-- LÓGICA ALPINE JS CORE -->
+    <script>
+        function broadcastViewer() {
+            return {
+                tournament: null,
+                loading: true,
+                currentPhase: 'draft',
+                
+                // Cache estructurada
+                groups: {},
+                semifinalMatches: [],
+                finalMatch: null,
+
+                init() {
+                    this.fetchData();
+                    
+                    // Comentar o modificar este intervalo en producción. Actualmente lee el archivo mock.
+                    this.updateInterval = setInterval(() => {
+                        this.fetchData(true);
+                    }, 5000); 
+
+                    // Fullscreen control
+                    window.addEventListener('keydown', (e) => {
+                        if (e.key === 'f' || e.key === 'F') {
+                            if (!document.fullscreenElement) {
+                                document.documentElement.requestFullscreen();
+                            } else {
+                                document.exitFullscreen();
+                            }
+                        }
+                    });
+                },
+
+                fetchData(isBackground = false) {
+                    if (!isBackground && !this.tournament) this.loading = true;
+                    
+                    // GET REQUEST - Carga el JSON de demostración
+                    axios.get('data.json')
+                    .then(response => {
+                        if (response.data.success) {
+                            this.tournament = response.data.tournament;
+                            if (this.tournament.status === 'completed') {
+                                this.currentPhase = 'completed';
+                            } else {
+                                this.currentPhase = response.data.current_phase || 'draft';
+                            }
+                            
+                            const structure = this.tournament.structure_data || {};
+                            this.groups = structure.groups || {};
+                            this.semifinalMatches = structure.semifinals || [];
+                            this.finalMatch = structure.final || null;
+                        }
+                    })
+                    .catch(error => console.error("Sync Error:", error))
+                    .finally(() => {
+                        this.loading = false;
+                    });
+                },
+
+                get phaseText() {
+                    if (this.currentPhase === 'groups') return '// FASE DE GRUPOS';
+                    if (this.currentPhase === 'semifinals') return '// SEMIFINALES';
+                    if (this.currentPhase === 'final' || this.currentPhase === 'third_place') return '// GRAN FINAL';
+                    if (this.currentPhase === 'completed') return '// TORNEO COMPLETADO';
+                    return 'Transmisión Oficial';
+                },
+
+                getMatches(groupKey) {
+                    if (!this.groups[groupKey]) return [];
+                    return this.groups[groupKey].matches || [];
+                },
+
+                getMatchTeamClass(match, teamId, colorMode = 'red') {
+                    if (!match.winner_id) return 'text-white opacity-80';
+                    if (match.winner_id === teamId) {
+                        return colorMode === 'red' ? 'text-red-400 neon-text-red scale-105' : 'text-blue-400 neon-text-blue scale-105';
+                    }
+                    return 'loser-group-match';
+                },
+
+                getLeftTeams() {
+                    if (this.semifinalMatches.length > 0) {
+                        const m = this.semifinalMatches[0];
+                        return [
+                            { id: m.team1_id, name: this.getTeamName(m.team1_id) },
+                            { id: m.team2_id, name: this.getTeamName(m.team2_id) }
+                        ];
+                    }
+                    return [{id:null},{id:null}];
+                },
+
+                getRightTeams() {
+                    if (this.semifinalMatches.length > 1) {
+                        const m = this.semifinalMatches[1];
+                        return [
+                            { id: m.team1_id, name: this.getTeamName(m.team1_id) },
+                            { id: m.team2_id, name: this.getTeamName(m.team2_id) }
+                        ];
+                    }
+                    return [{id:null},{id:null}];
+                },
+
+                getFinalistLine(pos) {
+                    if (!this.finalMatch) return null;
+                    const id = pos === 1 ? this.finalMatch.team1_id : this.finalMatch.team2_id;
+                    if (!id) return null;
+                    return { id: id, name: this.getTeamName(id) };
+                },
+
+                getChampion() {
+                    if (this.finalMatch && this.finalMatch.winner_id) {
+                        return { id: this.finalMatch.winner_id, name: this.getTeamName(this.finalMatch.winner_id) };
+                    }
+                    return null;
+                },
+
+                isEliminated(teamId) {
+                    if (!teamId || !this.tournament) return false;
+                    for (let m of this.semifinalMatches) {
+                        if (m.winner_id && (m.team1_id === teamId || m.team2_id === teamId) && m.winner_id !== teamId) return true;
+                    }
+                    if (this.finalMatch && this.finalMatch.winner_id) {
+                        if ((this.finalMatch.team1_id === teamId || this.finalMatch.team2_id === teamId) && this.finalMatch.winner_id !== teamId) return true;
+                    }
+                    return false;
+                },
+
+                hasAdvanced(teamId) {
+                    if (!teamId || !this.tournament) return false;
+                    for (let m of this.semifinalMatches) {
+                        if (m.winner_id === teamId) return true;
+                    }
+                    return false;
+                },
+
+                getTeamName(id) {
+                    if (!this.tournament || !id || !this.tournament.structure_data) return '';
+                    const sd = this.tournament.structure_data;
+                    
+                    if (sd.groups) {
+                        for (let k in sd.groups) {
+                            let t = (sd.groups[k].teams || []).find(x => x.id == id);
+                            if (t) return t.name || t.full_name || `Equipo ${id}`;
+                        }
+                    }
+                    return `Equipo ${id}`;
+                }
+            };
+        }
+    </script>
+</body>
+</html>

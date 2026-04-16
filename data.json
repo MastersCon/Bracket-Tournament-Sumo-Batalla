@@ -1,0 +1,52 @@
+{
+    "success": true,
+    "tournament": {
+        "id": 1,
+        "name": "ROBOTICS WORLD CHAMPIONSHIP",
+        "status": "completed",
+        "structure_data": {
+            "groups": {
+                "A": {
+                    "teams": [
+                        { "id": 1, "name": "Team Alpha" },
+                        { "id": 2, "name": "Cybertronix" },
+                        { "id": 5, "name": "Neurobots" },
+                        { "id": 6, "name": "CodeX" }
+                    ],
+                    "matches": [
+                        { "id": 1, "team1_id": 1, "team2_id": 2, "winner_id": 1 },
+                        { "id": 2, "team1_id": 5, "team2_id": 6, "winner_id": 6 },
+                        { "id": 3, "team1_id": 1, "team2_id": 5, "winner_id": 1 },
+                        { "id": 4, "team1_id": 2, "team2_id": 6, "winner_id": 6 }
+                    ]
+                },
+                "B": {
+                    "teams": [
+                        { "id": 3, "name": "Omega Prime" },
+                        { "id": 4, "name": "Titanium" },
+                        { "id": 7, "name": "Steel Force" },
+                        { "id": 8, "name": "Galactic Tech" }
+                    ],
+                    "matches": [
+                        { "id": 5, "team1_id": 3, "team2_id": 4, "winner_id": 3 },
+                        { "id": 6, "team1_id": 7, "team2_id": 8, "winner_id": 8 },
+                        { "id": 7, "team1_id": 3, "team2_id": 7, "winner_id": 3 },
+                        { "id": 8, "team1_id": 4, "team2_id": 8, "winner_id": 8 }
+                    ]
+                }
+            },
+            "semifinals": [
+                { "id": 9, "team1_id": 1, "team2_id": 8, "winner_id": 1 },
+                { "id": 10, "team1_id": 6, "team2_id": 3, "winner_id": 3 }
+            ],
+            "third_place": {
+                "id": 11, "team1_id": 8, "team2_id": 6, "winner_id": 8
+            },
+            "final": {
+                "id": 12, "team1_id": 1, "team2_id": 3, "winner_id": 1
+            }
+        }
+    },
+    "current_phase": "completed",
+    "progress": 100
+}
