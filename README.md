@@ -93,4 +93,4 @@ Tu servidor solo debe responder con una estructura JSON similar a la de `data.js
 
 Este proyecto está bajo la licencia MIT. Eres libre de usarlo, modificarlo y desplegarlo en tus propios proyectos, incluso comerciales, dando siempre crédito a la versión original.
 
-**Desarrollado con pasión visual por [ArcadigHub](https://github.com/ArcadigHub).**
+**Desarrollado con pasión visual por [ArcadigHub](https://arcadighub.com/).**
